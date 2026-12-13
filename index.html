@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analyse de mouvement</title>
+<meta name="claude:search" content="Analyseur de technique de musculation qui tourne dans le navigateur : on dépose une vidéo d'un exercice (squat, soulevé de terre, développé couché, traction, curl…), l'app suit 33 points du corps, compte les répétitions, mesure les angles articulaires, l'amplitude et la vitesse de chaque rep, et rejoue la vidéo avec le squelette superposé. Style fiche de laboratoire sportif, fond craie, rouge disque de compétition. Aussi appelé form check, VBT, velocity based training, analyse vidéo de mouvement.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#141413);--ink:light-dark(#151515,#f1efea);--mut:light-dark(#5d5a55,#a9a59e);--card:light-dark(#fff,#1e1d1b);--line:light-dark(#dcd8d0,#34322f);--red:#d7262e;--blue:light-dark(#1f5fbf,#6ea3ff);--ok:light-dark(#1b7f3b,#5fd08a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;font-weight:800;margin:0 0 10px}
+h2{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0 0 14px;font-weight:800}
+p{margin:0 0 12px}
+.lede{color:var(--mut);max-width:62ch}
+header.band{background:var(--ink);color:var(--bg);padding-block:clamp(22px,3vw,40px)}
+header .lede{color:color-mix(in srgb,var(--bg) 72%,transparent)}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:clamp(18px,3vw,40px);align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{background:#0d0d0c;border-radius:14px;overflow:hidden;position:relative;aspect-ratio:4/5;max-height:78vh;display:grid;place-items:center}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.stage svg{width:100%;height:100%}
+.hud{position:absolute;left:12px;top:12px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+.hud span{background:rgba(0,0,0,.72);color:#fff;border-radius:8px;padding:6px 10px;font-weight:600;font-size:15px}
+.hud b{font-size:22px;margin-right:4px}
+.prog{position:absolute;inset:auto 0 0 0;padding:14px;background:rgba(0,0,0,.75);color:#fff;font-weight:600}
+.bar{height:8px;background:rgba(255,255,255,.2);border-radius:4px;margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--red)}
+fieldset{border:0;margin:0 0 22px;padding:0}
+legend{font-weight:800;font-size:18px;margin-bottom:10px;padding:0}
+.ex{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.ex label{display:block;cursor:pointer}
+.ex input{position:absolute;opacity:0}
+.ex span{display:block;border:2px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;background:var(--card);font-weight:600}
+.ex small{display:block;color:var(--mut);font-weight:400;font-size:13px}
+.ex input:checked+span{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+.ex input:focus-visible+span{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input[type=number],select{font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);min-height:44px;width:120px}
+.drop{display:block;border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;background:var(--card);cursor:pointer}
+.drop.on{border-color:var(--red)}
+.drop input{display:block;margin:10px auto 0;font-size:15px;max-width:100%}
+button{font:inherit;font-weight:800;font-size:17px;border:0;border-radius:10px;padding:12px 20px;min-height:48px;background:var(--red);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:2px solid var(--line);font-weight:600;font-size:15px;padding:8px 14px;min-height:44px}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.note{font-size:14px;color:var(--mut)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:22px}
+.kpis div{background:var(--card);padding:14px 16px}
+.kpis b{display:block;font-size:clamp(28px,4vw,40px);line-height:1.05;font-weight:800}
+.kpis small{color:var(--mut);font-size:14px}
+.kpis .hot b{color:var(--red)}
+#chart{width:100%;height:220px;display:block;background:var(--card);border-radius:12px;border:1px solid var(--line);cursor:pointer}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--card);border-radius:12px;overflow:hidden}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:14px;color:var(--mut);font-weight:600}
+tr.sel td{background:color-mix(in srgb,var(--red) 10%,transparent)}
+tbody tr{cursor:pointer}
+#seek{flex:1 1 100%;height:44px;accent-color:var(--red);margin:0}
+.del{font-size:14px;padding:6px 12px;color:var(--red)}
+.chk{display:grid;gap:8px;padding:0;margin:0;list-style:none}
+.chk li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:baseline}
+.chk b{flex:none;width:4.2em;font-variant-numeric:tabular-nums}
+.good{color:var(--ok)}.bad{color:var(--red)}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+#res[hidden]{display:none}
+.err{background:var(--red);color:#fff;border-radius:10px;padding:12px 14px;margin-top:12px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Analyse de mouvement</h1>
+<p class="lede">Déposez une vidéo de votre série. L'app suit 33 points du corps image par image, compte les répétitions, mesure angles, amplitude et vitesse de chaque rep, puis rejoue la vidéo avec le squelette.</p>
+</div></header>
+
+<main class="band"><div class="wrap grid">
+<div>
+<div class="stage" id="stage">
+<svg id="hero" viewBox="0 0 400 500" role="img" aria-label="Schéma d'un squat avec l'angle du genou mesuré">
+<rect width="400" height="500" fill="#0d0d0c"/>
+<rect y="430" width="400" height="70" fill="#1b1a18"/>
+<ellipse cx="205" cy="432" rx="120" ry="8" fill="#000" opacity=".5"/>
+<g stroke="#f1efea" stroke-width="9" stroke-linecap="round" fill="none">
+<path d="M150 425 L195 330 L120 300 L175 175"/>
+<path d="M175 175 L238 230 L262 188"/>
+</g>
+<rect x="60" y="176" width="280" height="9" rx="4" fill="#8d8a84"/>
+<rect x="46" y="140" width="22" height="82" rx="5" fill="#d7262e"/>
+<rect x="332" y="140" width="22" height="82" rx="5" fill="#d7262e"/>
+<circle cx="190" cy="140" r="24" fill="#f1efea"/>
+<g fill="#d7262e"><circle cx="175" cy="175" r="8"/><circle cx="120" cy="300" r="8"/><circle cx="195" cy="330" r="8"/><circle cx="150" cy="425" r="8"/><circle cx="238" cy="230" r="7"/><circle cx="262" cy="188" r="7"/></g>
+<path d="M170 318 A28 28 0 0 1 183 355" stroke="#6ea3ff" stroke-width="4" fill="none"/>
+<text x="218" y="345" fill="#6ea3ff" font-family="Archivo,sans-serif" font-size="26" font-weight="800">genou 84°</text>
+<text x="40" y="300" fill="#f1efea" font-family="Archivo,sans-serif" font-size="18">hanche</text>
+<path d="M120 216 v-20" stroke="#f1efea" stroke-width="3"/>
+<text x="20" y="60" fill="#f1efea" font-family="Archivo,sans-serif" font-size="20" font-weight="800">Rep 3 · 0,52 m/s</text>
+<text x="20" y="86" fill="#a9a59e" font-family="Archivo,sans-serif" font-size="15">exemple d'affichage</text>
+</svg>
+<video id="vid" playsinline muted hidden></video>
+<canvas id="cv" hidden></canvas>
+<div class="hud" id="hud" hidden></div>
+<div class="prog" id="prog" hidden><span id="progT">Chargement du modèle…</span><div class="bar"><i id="progB"></i></div></div>
+</div>
+<div class="ctl" id="ctl" hidden>
+<input type="range" id="seek" min="0" max="1" step="0.001" value="0" aria-label="Position dans la vidéo"><span class="note" id="tm">0,0 s</span>
+<button class="ghost" id="play" type="button">Lecture</button>
+<label class="row">Vitesse <select id="rate"><option value="1">1×</option><option value="0.5">0,5×</option><option value="0.25">0,25×</option></select></label>
+<label class="row"><input type="checkbox" id="trail" checked> Trajectoire</label>
+</div>
+</div>
+
+<form id="f">
+<fieldset><legend>1. Exercice</legend><div class="ex" id="exs"></div></fieldset>
+<fieldset><legend>2. Votre taille</legend>
+<div class="row"><input type="number" id="h" min="120" max="230" value="175" inputmode="numeric" aria-label="Taille en centimètres"> <span>cm</span></div>
+<p class="note">Sert à convertir les pixels en centimètres et en vitesses réelles.</p>
+</fieldset>
+<fieldset><legend>3. Votre vidéo</legend>
+<label class="drop" id="drop">Glissez la vidéo ici, ou choisissez-la. 60 secondes maximum, corps entier visible, caméra fixe.
+<input type="file" id="file" accept="video/*"></label>
+<div class="row" style="margin-top:12px"><label for="fps">Précision</label>
+<select id="fps" style="width:auto"><option value="30">Maximale · 30 images/s</option><option value="15">Rapide · 15 images/s</option></select></div>
+</fieldset>
+<button id="go" type="submit" disabled>Analyser mes reps</button>
+<p class="note" style="margin-top:10px">Tout tourne dans votre navigateur : la vidéo ne quitte pas votre appareil.</p>
+<div id="err"></div>
+</form>
+</div></main>
+
+<section class="band" id="res" hidden style="background:var(--card);border-top:1px solid var(--line)"><div class="wrap">
+<h2 id="verdict"></h2>
+<div class="kpis" id="kpis"></div>
+<h2>Angle et vitesse dans le temps</h2>
+<p class="note">Courbe noire : angle articulaire principal. Courbe bleue : vitesse verticale du point suivi. Les bandes rouges sont les reps. Cliquez pour vous déplacer dans la vidéo.</p>
+<svg id="chart" role="img" aria-label="Graphique de l'angle et de la vitesse"></svg>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px;margin-top:28px">
+<div><h2>Rep par rep</h2>
+<div class="scroll"><table><thead><tr><th>Rep</th><th>Amplitude</th><th>Angle min</th><th>Montée</th><th>Descente</th><th>Pic conc.</th><th>Pic exc.</th><th>V. moy.</th><th>Note</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="ctl"><button class="ghost" id="copy" type="button">Copier le tableau</button><button class="ghost" id="undo" type="button" hidden>Rétablir la rep supprimée</button><span class="note" id="copied"></span></div>
+</div>
+<div><h2 id="chkT">Points de technique</h2><ul class="chk" id="chk"></ul>
+<p class="note" style="margin-top:12px">Mesures estimées à partir d'une vidéo 2D : filmez de profil, caméra à hauteur de hanche, pour les meilleurs résultats. Ce n'est pas un avis médical.</p></div>
+</div>
+</div></section>
+
+<script type="module">
+import {PoseLandmarker,FilesetResolver} from './vision.mjs';
+{
+const $=id=>document.getElementById(id);
+// MediaPipe indices; L/R pairs [left,right]
+const P={sh:[11,12],el:[13,14],wr:[15,16],hip:[23,24],kn:[25,26],an:[27,28],ear:[7,8],heel:[29,30]};
+const EX=[
+ {id:'squat',n:'Squat',v:'profil',j:['hip','kn','an'],jn:'genou',con:1,tr:'hip',trn:'hanche'},
+ {id:'dl',n:'Soulevé de terre',v:'profil',j:['sh','hip','kn'],jn:'hanche',con:1,tr:'wr',trn:'barre (poignet)'},
+ {id:'bench',n:'Développé couché',v:'profil',j:['sh','el','wr'],jn:'coude',con:1,tr:'wr',trn:'barre (poignet)'},
+ {id:'ohp',n:'Développé militaire',v:'profil',j:['sh','el','wr'],jn:'coude',con:1,tr:'wr',trn:'barre (poignet)'},
+ {id:'pull',n:'Traction',v:'face ou dos',j:['sh','el','wr'],jn:'coude',con:-1,tr:'sh',trn:'épaule'},
+ {id:'push',n:'Pompe',v:'profil',j:['sh','el','wr'],jn:'coude',con:1,tr:'sh',trn:'épaule'},
+ {id:'curl',n:'Curl biceps',v:'profil',j:['sh','el','wr'],jn:'coude',con:-1,tr:'wr',trn:'poignet'},
+ {id:'row',n:'Rowing',v:'profil',j:['sh','el','wr'],jn:'coude',con:-1,tr:'wr',trn:'poignet'},
+];
+const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const exSel=store.get('ex','squat');
+$('exs').innerHTML=EX.map(e=>`<label><input type="radio" name="ex" value="${e.id}" ${e.id===exSel?'checked':''}><span>${e.n}<small>${e.v}</small></span></label>`).join('');
+$('h').value=store.get('h','175');
+
+let file=null,landmarker=null,R=null,clock=0; // clock: the model needs timestamps that keep rising across every clip
+const vid=$('vid'),cv=$('cv'),ctx=cv.getContext('2d');
+const setFile=f=>{if(!f||!f.type.startsWith('video/'))return;file=f;$('drop').firstChild.textContent=f.name+' ';$('go').disabled=false};
+$('file').onchange=e=>setFile(e.target.files[0]);
+const dz=$('drop');
+dz.ondragover=e=>{e.preventDefault();dz.classList.add('on')};
+dz.ondragleave=()=>dz.classList.remove('on');
+dz.ondrop=e=>{e.preventDefault();dz.classList.remove('on');setFile(e.dataTransfer.files[0])};
+
+const prog=(t,p)=>{$('prog').hidden=false;$('progT').textContent=t;$('progB').style.width=(p*100)+'%'};
+const err=m=>{$('err').innerHTML='';const d=document.createElement('div');d.className='err';d.textContent=m;$('err').append(d)};
+
+async function getLM(){
+ if(landmarker)return landmarker;
+ const fs=await FilesetResolver.forVisionTasks(new URL('./wasm',location.href).href);
+ const model=Uint8Array.from(atob(await (await fetch('./pose.b64.txt')).text()),c=>c.charCodeAt(0)); // model shipped as base64 text: the host serves no .task files
+ const opt=d=>({baseOptions:{modelAssetBuffer:model,delegate:d},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
+ try{landmarker=await PoseLandmarker.createFromOptions(fs,opt('GPU'))}catch{landmarker=await PoseLandmarker.createFromOptions(fs,opt('CPU'))}
+ return landmarker;
+}
+const seek=t=>new Promise(r=>{vid.onseeked=()=>r();vid.currentTime=t});
+
+$('f').onsubmit=async e=>{
+ e.preventDefault();if(!file)return;
+ $('err').innerHTML='';$('go').disabled=true;
+ const ex=EX.find(x=>x.id===document.querySelector('[name=ex]:checked').value);
+ const H=+$('h').value||175;store.set('ex',ex.id);store.set('h',H);
+ try{
+  prog('Chargement du modèle de pose…',0);
+  const lm=await getLM();
+  vid.pause();$('play').textContent='Lecture';R=null;if(vid.src)URL.revokeObjectURL(vid.src); // reset before a new clip
+  vid.src=URL.createObjectURL(file);
+  await new Promise((r,j)=>{vid.onloadedmetadata=r;vid.onerror=()=>j(new Error('Vidéo illisible par ce navigateur.'))});
+  const dur=Math.min(vid.duration,60),fps=+$('fps').value,W=vid.videoWidth,Hh=vid.videoHeight;
+  $('hero')?.remove();vid.hidden=false;cv.hidden=false;$('stage').style.aspectRatio=W+'/'+Hh;
+  const frames=[];
+  for(let t=0,i=0;t<dur;t=++i/fps){
+   await seek(t);
+   const out=lm.detectForVideo(vid,clock+=Math.round(1000/fps));
+   frames.push({t,p:out.landmarks[0]?.map(q=>({x:q.x*W,y:q.y*Hh,v:q.visibility??1}))||null});
+   if(i%5===0)prog(`Analyse image ${i} / ${Math.floor(dur*fps)}`,t/dur);
+  }
+  $('prog').hidden=true;
+  R=analyse(frames,ex,H,fps);R.W=W;R.H=Hh;
+  show(R);await seek(0);draw();
+ }catch(x){$('prog').hidden=true;err('Analyse impossible : '+(x.message||x))}
+ $('go').disabled=false;
+};
+
+const ang=(a,b,c)=>{const v1=Math.atan2(a.y-b.y,a.x-b.x),v2=Math.atan2(c.y-b.y,c.x-b.x);let d=Math.abs(v1-v2)*180/Math.PI;return d>180?360-d:d};
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const pct=(arr,q)=>{const s=arr.filter(Number.isFinite).sort((a,b)=>a-b);return s.length?s[Math.min(s.length-1,Math.floor(q*s.length))]:NaN};
+const smooth=(a,k)=>a.map((_,i)=>{let s=0,n=0;for(let j=i-k;j<=i+k;j++)if(Number.isFinite(a[j])){s+=a[j];n++}return n?s/n:NaN});
+const fill=a=>{let last=NaN;const o=a.map(v=>Number.isFinite(v)?(last=v):last);let nx=NaN;for(let i=o.length-1;i>=0;i--)Number.isFinite(o[i])?nx=o[i]:o[i]=nx;return o};
+const tilt=(top,bot)=>Math.atan2(Math.abs(top.x-bot.x),bot.y-top.y)*180/Math.PI; // 0 = vertical
+
+function analyse(F,ex,Hcm,fps){
+ // pick the side the camera sees best
+ const vis=s=>F.reduce((m,f)=>m+(f.p?ex.j.reduce((n,k)=>n+f.p[P[k][s]].v,0):0),0);
+ const s=vis(0)>=vis(1)?0:1,I=k=>P[k][s];
+ const ok=(f,ks)=>f.p&&ks.every(k=>f.p[I(k)].v>.4);
+ const angle=smooth(fill(F.map(f=>ok(f,ex.j)?ang(...ex.j.map(k=>f.p[I(k)])):NaN)),2);
+ // scale: heel→knee→hip→shoulder→ear ≈ 92% of height at full extension
+ const seg=F.map(f=>ok(f,['heel','kn','hip','sh','ear'])?dist(f.p[I('heel')],f.p[I('kn')])+dist(f.p[I('kn')],f.p[I('hip')])+dist(f.p[I('hip')],f.p[I('sh')])+dist(f.p[I('sh')],f.p[I('ear')]):NaN);
+ let cmpx=Hcm*.92/pct(seg,.9),scaleSrc='taille complète';
+ if(!Number.isFinite(cmpx)){cmpx=Hcm*.186/pct(F.map(f=>ok(f,['sh','el'])?dist(f.p[I('sh')],f.p[I('el')]):NaN),.9);scaleSrc='longueur du bras'} // shortcut: arm-length fallback is rougher, fine when legs are off-screen
+ const y=smooth(fill(F.map(f=>ok(f,[ex.tr])?-f.p[I(ex.tr)].y*cmpx:NaN)),2); // cm, up = positive
+ const vel=smooth(y.map((v,i)=>(y[Math.min(i+1,y.length-1)]-y[Math.max(i-1,0)])/((Math.min(i+1,y.length-1)-Math.max(i-1,0))/fps)),2);
+ // reps: runs above/below hysteresis thresholds; a rep is low run between two high runs (or video start)
+ const lo=pct(angle,.05),hi=pct(angle,.95),r=hi-lo,tl=lo+.35*r,th=hi-.35*r;
+ const runs=[];angle.forEach((a,i)=>{const z=a>th?'H':a<tl?'L':null;if(!z)return;const L=runs.at(-1);if(L&&L.z===z)L.e=i;else runs.push({z,b:i,e:i})});
+ const arg=(b,e,f)=>{let k=b;for(let i=b;i<=e;i++)if(f(angle[i],angle[k]))k=i;return k};
+ const reps=[];
+ if(r>=20)runs.forEach((u,k)=>{if(u.z!=='L')return;const nx=runs[k+1];if(!nx)return;const pv=runs[k-1];
+  const a=pv?arg(pv.b,pv.e,(x,y)=>x>y):u.b,b=arg(u.b,u.e,(x,y)=>x<y),c=arg(nx.b,nx.e,(x,y)=>x>y);
+  const [c0,c1]=ex.con>0?[b,c]:[a,b],[e0,e1]=ex.con>0?[a,b]:[b,c];
+  const cv=vel.slice(c0,c1+1).map(Math.abs);
+  reps.push({a,b,c,min:angle[b],max:Math.max(angle[a],angle[c]),rom:Math.abs(y[c1]-y[c0]),up:(c1-c0)/fps,down:(e1-e0)/fps,
+   vp:Math.max(...cv),ve:e1-e0>=3?Math.max(...vel.slice(e0,e1+1).map(Math.abs)):NaN, // eccentric too short (rep started at bottom) → no value
+   vm:c>a?(Math.abs(y[c1]-y[c0])+Math.abs(y[e1]-y[e0]))/((c-a)/fps):NaN});
+ });
+ reps.forEach(q=>{q.checks=checks(ex,F[q.b].p,F[q.c].p,F[q.a].p,I,q,F,angle);q.score=Math.round(100*q.checks.filter(c=>c.ok).length/q.checks.length)});
+ return {ex,F,s,I,angle,y,vel,reps,cmpx,scaleSrc,fps,tl,th};
+}
+
+// technique checks per exercise, evaluated at bottom (B), lockout (T) and start (S)
+function checks(ex,B,T,S,I,q,F,angle){
+ const p=(f,k)=>f[I(k)],c=[];
+ const add=(n,ok,val)=>c.push({n,ok,val});
+ if(!B||!T)return [{n:'Pose détectée',ok:false,val:'—'}];
+ switch(ex.id){
+  case 'squat':add('Profondeur : hanche sous le genou',p(B,'hip').y>=p(B,'kn').y-4,Math.round(q.min)+'° genou');
+   add('Buste pas trop penché (< 50°)',tilt(p(B,'sh'),p(B,'hip'))<50,Math.round(tilt(p(B,'sh'),p(B,'hip')))+'°');
+   add('Verrouillage en haut (> 160°)',q.max>160,Math.round(q.max)+'°');break;
+  case 'dl':add('Hanches verrouillées en haut (> 165°)',q.max>165,Math.round(q.max)+'°');
+   add('Épaules au-dessus de la barre au départ',Math.abs(p(B,'sh').x-p(B,'wr').x)<dist(p(B,'sh'),p(B,'el'))*.5,'');
+   add('Barre proche des jambes',Math.abs(p(B,'wr').x-p(B,'kn').x)<dist(p(B,'kn'),p(B,'an'))*.45,'');break;
+  case 'bench':case 'push':add('Amplitude : coude ≤ 90°',q.min<=95,Math.round(q.min)+'°');
+   add('Bras tendus en haut (> 155°)',q.max>155,Math.round(q.max)+'°');
+   if(ex.id==='push'&&B[I('an')].v>.4){const l=ang(p(B,'sh'),p(B,'hip'),p(B,'an'));add('Corps gainé (épaule-hanche-cheville > 160°)',l>160,Math.round(l)+'°')}break;
+  case 'ohp':add('Bras verrouillés en haut (> 160°)',q.max>160,Math.round(q.max)+'°');
+   add('Barre au-dessus des épaules en haut',Math.abs(p(T,'wr').x-p(T,'sh').x)<dist(p(T,'sh'),p(T,'el'))*.4,'');
+   add('Barre descendue au menton (coude < 90°)',q.min<95,Math.round(q.min)+'°');break;
+  case 'pull':add('Menton au-dessus des mains',B[0].y<p(B,'wr').y,'');
+   add('Bras tendus en bas (> 150°)',q.max>150,Math.round(q.max)+'°');break;
+  case 'curl':add('Extension complète (> 150°)',q.max>150,Math.round(q.max)+'°');
+   add('Contraction haute (< 60°)',q.min<60,Math.round(q.min)+'°');
+   {let d=0;for(let i=q.a;i<=q.c;i++){const f=F[i].p;if(f)d=Math.max(d,tilt(f[I('sh')],f[I('el')]))}add('Coude fixe le long du corps (< 25°)',d<25,Math.round(d)+'°')}break;
+  case 'row':add('Tirage complet (coude < 90°)',q.min<95,Math.round(q.min)+'°');
+   {const t=[];for(let i=q.a;i<=q.c;i++){const f=F[i].p;if(f)t.push(tilt(f[I('sh')],f[I('hip')]))}const sw=Math.max(...t)-Math.min(...t);add('Buste stable (variation < 12°)',sw<12,Math.round(sw)+'°')}break;
+ }
+ add('Montée contrôlée (> 0,4 s)',q.up>.4,q.up.toFixed(2).replace('.',',')+' s');
+ return c;
+}
+
+const f1=(v,d=1)=>Number.isFinite(v)?v.toFixed(d).replace('.',','):'—';
+function show(R){
+ const {reps,ex}=R,n=reps.length;
+ $('res').hidden=false;$('ctl').hidden=false;$('hud').hidden=false;$('undo').hidden=!R.removed?.length;
+ if(!n){$('verdict').textContent=R.removed?.length?'Toutes les reps ont été supprimées':'Aucune répétition complète détectée';
+  $('kpis').innerHTML=`<div><b>0</b><small>reps. Vérifiez l'exercice choisi, que le corps entier est visible et filmé ${ex.v==='profil'?'de profil':'de face'}.</small></div>`;
+  $('tb').innerHTML='';$('chk').innerHTML='';drawChart();return}
+ const sc=Math.round(reps.reduce((s,q)=>s+q.score,0)/n);
+ const avg=k=>{const v=reps.map(q=>q[k]).filter(Number.isFinite);return v.length?v.reduce((a,b)=>a+b,0)/v.length:NaN};
+ const vps=reps.map(q=>q.vp).filter(Number.isFinite),loss=Math.round(100*(1-Math.min(...vps)/Math.max(...vps))); // best vs worst rep
+ const best=reps.reduce((a,q)=>q.score>a.score?q:a);
+ $('verdict').textContent=`${n} rep${n>1?'s':''} de ${ex.n.toLowerCase()} · note technique ${sc}/100`;
+ $('kpis').innerHTML=[
+  [n,'répétitions'],[sc+'/100','note technique moyenne',sc<70],
+  [f1(avg('vp')/100,2)+' m/s','vitesse pic concentrique (moyenne des reps)'],
+  [f1(avg('ve')/100,2)+' m/s','vitesse pic excentrique (moyenne des reps)'],
+  [f1(avg('vm')/100,2)+' m/s','vitesse moyenne sur la rep entière'],
+  [(n>1&&Number.isFinite(loss)?loss+' %':'—'),'perte de vitesse pic (meilleure → pire rep)',loss>=30],
+  [f1(reps.reduce((s,q)=>s+q.rom,0)/n,0)+' cm','amplitude moyenne ('+ex.trn+')'],
+  [Math.round(reps.reduce((s,q)=>s+q.min,0)/n)+'°','angle de '+ex.jn+' au point bas'],
+ ].map(([b,s,h])=>`<div${h?' class="hot"':''}><b>${b}</b><small>${s}</small></div>`).join('');
+ $('tb').innerHTML=reps.map((q,i)=>`<tr data-i="${i}"><td>${i+1}</td><td>${f1(q.rom,0)} cm</td><td>${Math.round(q.min)}°</td><td>${f1(q.up,2)} s</td><td>${f1(q.down,2)} s</td><td>${f1(q.vp/100,2)} m/s</td><td>${f1(q.ve/100,2)} m/s</td><td>${f1(q.vm/100,2)} m/s</td><td class="${q.score>=70?'good':'bad'}">${q.score}</td><td><button class="ghost del" type="button" aria-label="Supprimer la rep ${i+1}">Supprimer</button></td></tr>`).join('');
+ // aggregate each check across reps
+ const agg={};reps.forEach(q=>q.checks.forEach(c=>{(agg[c.n]??={ok:0,t:0}).t++;if(c.ok)agg[c.n].ok++}));
+ $('chkT').textContent='Points de technique ('+n+' reps)';
+ $('chk').innerHTML=Object.entries(agg).map(([k,a])=>`<li><b class="${a.ok===a.t?'good':a.ok/a.t>=.5?'':'bad'}">${a.ok}/${a.t}</b><span>${k}</span></li>`).join('')+
+  `<li><b>${R.s?'droit':'gauche'}</b><span>Côté analysé (le plus visible). Échelle calculée depuis ${R.scaleSrc}.</span></li>`+
+  (n>1&&loss>=30?`<li><b class="bad">${loss} %</b><span>Grosse perte de vitesse entre la meilleure et la pire rep : la série était proche de l'échec.</span></li>`:'');
+ drawChart();
+}
+$('tb').onclick=e=>{const tr=e.target.closest('tr');if(!tr||!R)return;
+ if(e.target.closest('.del')){(R.removed??=[]).push(R.reps.splice(+tr.dataset.i,1)[0]);show(R);draw();return}
+ seek(R.F[R.reps[+tr.dataset.i].a].t).then(draw)};
+$('undo').onclick=()=>{if(!R?.removed?.length)return;R.reps.push(R.removed.pop());R.reps.sort((x,y)=>x.a-y.a);show(R);draw()};
+$('copy').onclick=async()=>{const rows=[...document.querySelectorAll('table tr')].map(r=>[...r.cells].slice(0,9).map(c=>c.textContent).join('\t')).join('\n');
+ try{await navigator.clipboard.writeText(rows);$('copied').textContent='Copié.'}catch{$('copied').textContent='Copie refusée par le navigateur.'}};
+
+const frameAt=t=>R?Math.max(0,Math.min(R.F.length-1,Math.round(t*R.fps))):0;
+const BONES=[['sh','el'],['el','wr'],['sh','hip'],['hip','kn'],['kn','an'],['an','heel']];
+function draw(){
+ if(!R)return;
+ const W=R.W,H=R.H;cv.width=W;cv.height=H;ctx.clearRect(0,0,W,H);
+ if(vid.duration){$('seek').max=vid.duration;if(document.activeElement!==$('seek')||!vid.paused)$('seek').value=vid.currentTime;$('tm').textContent=f1(vid.currentTime)+' / '+f1(vid.duration)+' s'}
+ const i=frameAt(vid.currentTime),f=R.F[i].p,I=R.I,lw=Math.max(3,W/180);
+ if($('trail').checked){ctx.strokeStyle='#6ea3ff';ctx.lineWidth=lw*.8;ctx.beginPath();let st=false;
+  for(let k=Math.max(0,i-R.fps*3);k<=i;k++){const p=R.F[k].p?.[I(R.ex.tr)];if(!p)continue;st?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);st=true}ctx.stroke()}
+ if(f){
+  ctx.lineCap='round';ctx.lineWidth=lw;
+  for(const side of [1-R.s,R.s]){ctx.strokeStyle=side===R.s?'#fff':'rgba(255,255,255,.35)';
+   for(const [a,b] of BONES){const p=f[P[a][side]],q=f[P[b][side]];if(p.v<.3||q.v<.3)continue;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke()}}
+  ctx.fillStyle='#d7262e';for(const p of f)if(p.v>.4){ctx.beginPath();ctx.arc(p.x,p.y,lw*.9,0,7);ctx.fill()}
+  const [a,b,c]=R.ex.j.map(k=>f[I(k)]),r=lw*9,t1=Math.atan2(a.y-b.y,a.x-b.x),t2=Math.atan2(c.y-b.y,c.x-b.x);
+  let d=t2-t1;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+  ctx.strokeStyle='#6ea3ff';ctx.beginPath();ctx.arc(b.x,b.y,r,t1,t1+d,d<0);ctx.stroke();
+  ctx.font=`800 ${lw*7}px Archivo,sans-serif`;ctx.fillStyle='#fff';ctx.strokeStyle='#000';ctx.lineWidth=lw*1.2;
+  const txt=Math.round(R.angle[i])+'°';ctx.strokeText(txt,b.x+r*1.2,b.y);ctx.fillText(txt,b.x+r*1.2,b.y);
+ }
+ const done=R.reps.filter(q=>q.c<=i).length,cur=R.reps.find(q=>i>=q.a&&i<=q.c);
+ $('hud').innerHTML=`<span><b>${done}</b>/ ${R.reps.length} reps</span><span><b>${f1(Math.abs(R.vel[i])/100,2)}</b>m/s</span>`+(cur?`<span>note <b>${cur.score}</b></span>`:'');
+ document.querySelectorAll('#tb tr').forEach((tr,k)=>tr.classList.toggle('sel',R.reps[k]===cur));
+ drawChart(i);
+}
+function drawChart(i){
+ const svg=$('chart');if(!R||svg.closest('[hidden]'))return;
+ const w=svg.clientWidth,h=svg.clientHeight,pad=8,n=R.F.length,X=k=>pad+(w-2*pad)*k/(n-1||1);
+ const ink=getComputedStyle(document.body).color;
+ const line=(arr,col)=>{const f=arr.filter(Number.isFinite),mn=Math.min(...f),mx=Math.max(...f),Y=v=>h-pad-(h-2*pad)*(v-mn)/((mx-mn)||1);
+  return `<path fill="none" stroke="${col}" stroke-width="2" d="${arr.map((v,k)=>Number.isFinite(v)?(k&&Number.isFinite(arr[k-1])?'L':'M')+X(k).toFixed(1)+' '+Y(v).toFixed(1):'').join('')}"/>`};
+ svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+ svg.innerHTML=R.reps.map(q=>`<rect x="${X(q.a)}" y="0" width="${X(q.c)-X(q.a)}" height="${h}" fill="#d7262e" opacity=".12"/>`).join('')+
+  line(R.vel,getComputedStyle(document.documentElement).getPropertyValue('--blue'))+line(R.angle,ink)+
+  (i!=null?`<line x1="${X(i)}" x2="${X(i)}" y1="0" y2="${h}" stroke="#d7262e" stroke-width="2"/>`:'');
+}
+const chartObs=new ResizeObserver(()=>drawChart(R?frameAt(vid.currentTime):null));chartObs.observe($('chart'));
+$('chart').onclick=e=>{if(!R)return;const b=e.currentTarget.getBoundingClientRect();seek(vid.duration*Math.min(1,(e.clientX-b.left)/b.width)).then(draw)};
+const loop=()=>{draw();if(!vid.paused)vid.requestVideoFrameCallback?vid.requestVideoFrameCallback(loop):requestAnimationFrame(loop)};
+$('play').onclick=()=>{if(vid.paused){vid.playbackRate=+$('rate').value;vid.play().then(loop).catch(()=>{});$('play').textContent='Pause'}else{vid.pause();$('play').textContent='Lecture'}};
+vid.onended=()=>$('play').textContent='Lecture';
+$('seek').oninput=e=>{vid.currentTime=+e.target.value;$('tm').textContent=f1(+e.target.value)+' / '+f1(vid.duration)+' s'};
+$('rate').onchange=()=>vid.playbackRate=+$('rate').value;
+$('trail').onchange=draw;
+vid.addEventListener("seeked",draw);
+}
+</script>
+</body>
+</html>
